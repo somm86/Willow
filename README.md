@@ -7,7 +7,7 @@ Eigenständiges, inoffizielles PHP-Modul für IP-Symcon (Ziel: 9.1, Mindestversi
 **Empfohlen für SymBox:** In der Symcon-Verwaltungskonsole unter Kerninstanzen → Module Control → Hinzufügen die Repository-URL `https://github.com/somm86/Willow` eingeben.
 
 1. Im Objektbaum eine Instanz `WillowGateway` (Alias `Willow Gateway`) erstellen.
-2. Anmelden wie unten beschrieben. Anschließend **Daten jetzt aktualisieren** ausführen.
+2. Anmelden wie unten beschrieben. Der erste Sensorabruf erfolgt automatisch.
 3. `WillowConfigurator` (Alias `Willow Konfigurator`) erstellen. Das vorhandene Gateway im Instanzauswahldialog auswählen und übernehmen.
 4. Die gewünschten Pflanzen in der Konfiguratorliste erstellen. Alternativ `WillowSensor` manuell anlegen und Gateway und Sensor-ID eintragen.
 5. Pro Sensor optional die Archivierung und automatische Benennung aktivieren. Die Variable `Pflanzenvisualisierung` als HTMLBox in der Visualisierung verwenden. Darstellung in IPSView muss am Client geprüft werden.
@@ -17,10 +17,10 @@ Eigenständiges, inoffizielles PHP-Modul für IP-Symcon (Ziel: 9.1, Mindestversi
 Willow benötigt eine registrierte OAuth-Anwendung. Das Home-Assistant-Projekt hat eigene Client-Zugangsdaten; diese werden hier bewusst nicht mitgeliefert. Eine für Symcon freigegebene Client-ID, ggf. ein Client-Secret und eine exakt passende HTTPS-Redirect-URI müssen vom Anbieter bereitgestellt bzw. genehmigt werden. Ob und wie Willow dies für Drittanwendungen anbietet, ist noch nicht bestätigt. Ansprechpartner: https://plantwithwillow.com/ . Die normale Willow-E-Mail und das Passwort sind allein nicht ausreichend.
 
 * Client-ID, Client-Secret (falls erforderlich) und registrierte HTTPS-Rücksprungadresse eintragen und übernehmen.
-* `Anmelde-URL erzeugen` auswählen, die angezeigte URL im Browser öffnen und bei Willow anmelden. Scope: `read`.
-* Die vollständige zurückgeleitete URL mit `code` und `state` aus der Browseradressleiste in das Feld **Vollständige Rücksprungadresse** einfügen und **Anmeldung abschließen** wählen. Es wird kein öffentlich erreichbarer Symcon-Webhook benötigt; die registrierte Redirect-URI muss aber gültig sein und darf den Code nicht an unbeteiligte Dritte senden. Keine Rücksprungadresse verwenden, die man nicht kontrolliert. Der State ist einmalig und zehn Minuten gültig.
+* **Bei Willow anmelden** auswählen. Symcon öffnet die Willow-Anmeldeseite im Browser. Scope: `read`.
+* Die vollständige zurückgeleitete URL mit `code` und `state` aus der Browseradressleiste in das Feld **Vollständige Rücksprungadresse** einfügen und **Anmeldung abschließen und Sensoren abrufen** wählen. Es wird kein öffentlich erreichbarer Symcon-Webhook benötigt; die registrierte Redirect-URI muss aber gültig sein und darf den Code nicht an unbeteiligte Dritte senden. Keine Rücksprungadresse verwenden, die man nicht kontrolliert. Der State ist einmalig und zehn Minuten gültig.
 * Alternativ einen rechtmäßig erhaltenen gültigen Willow-Access-Token lokal über **Token importieren** eingeben. Der Token wird über die Profil-API geprüft. Beim reinen Tokenimport gibt es keinen Refresh-Token; bei Ablauf erneut importieren.
-* Danach **Daten jetzt aktualisieren**. Standardintervall 15 Minuten (min. 5 Minuten).
+* Nach erfolgreichem Login oder Tokenimport startet der erste Sensorabruf automatisch. Bei Bedarf **Daten jetzt aktualisieren** verwenden. Standardintervall 15 Minuten (min. 5 Minuten).
 
 Tokens mit einer von Willow angegebenen Ablaufzeit werden bei vorhandenem Refresh-Token erneuert; ohne Ablaufzeit erfolgt ein Refresh erst bei HTTP 401/403. Ohne Refresh-Token ist erneute Anmeldung erforderlich. Keine Secrets werden in Debug-Ausgaben geschrieben. Zugangsdaten/Token liegen in Symcon-Eigenschaften bzw. -Attributen, nicht im Repository. Backups und administrative Zugänge schützen. Abmelden löscht lokale Tokens, widerruft aber keine Tokens bei Willow. Für ein anderes Konto ein separates Gateway anlegen, um alte Archivdaten nicht zu vermischen.
 
