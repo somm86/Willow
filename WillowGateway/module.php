@@ -108,28 +108,71 @@ class WillowGateway extends IPSModule
         $s['cloud'] = GetValue($this->GetIDForIdent('CloudOK')) && (time()-($s['fetched'] ?? 0) <= max(900, $this->ReadPropertyInteger('Interval')*120+120));
         return WillowSupport::json($s);
     }
+    public function ReloadSetup(): void { $this->ReloadForm(); }
     public function GetConfigurationForm(): string {
         $ready = false;
-        try { $this->config(); $ready = true; } catch (Throwable $e) { /* OAuth registration not configured yet. */ }
+        try { $this->config(); $ready = true; } catch (Throwable $e) { /* Optional own OAuth application. */ }
         $loggedIn = $this->ReadAttributeString('Token') !== '';
+        $cloud = $loggedIn && (bool)GetValue($this->GetIDForIdent('CloudOK'));
+        $count = (int)GetValue($this->GetIDForIdent('Count'));
+        $status = $cloud ? 'Verbunden – '.$count.' Sensor(en) beim letzten erfolgreichen Abruf' : ($loggedIn ? 'Token gespeichert – Verbindung prüfen' : 'Noch nicht angemeldet');
+        $label = static fn(string $caption): array => ['type'=>'Label','caption'=>$caption];
+        $haLink = 'https://my.home-assistant.io/redirect/config_flow_start/?domain=willow';
+        $fileEditorLink = 'https://my.home-assistant.io/redirect/supervisor_addon/?addon=core_configurator';
         return WillowSupport::json(['elements'=>[
-            ['type'=>'Label','caption'=>'Willow Cloud – '.($loggedIn ? 'Anmeldedaten gespeichert' : ($ready ? 'Bereit zur Anmeldung' : 'OAuth-Freigabe erforderlich'))],
+            $label('Willow Cloud | '.$status),
+            $label('Empfohlene Einrichtung: Willow einmal in Home Assistant anmelden und den eigenen Access-Token lokal in Symcon importieren. Danach fragt Symcon die Willow-Cloud direkt ab.'),
             ['type'=>'NumberSpinner','name'=>'Interval','caption'=>'Abfrageintervall (Minuten)','minimum'=>5,'maximum'=>1440],
-            ['type'=>'ExpansionPanel','caption'=>'OAuth-Anwendungsdaten (einmalige Einrichtung)','expanded'=>!$ready && !$loggedIn,'items'=>[
-                ['type'=>'Label','caption'=>'Willow muss die Anwendung freigeben. Die normale E-Mail-Adresse ist keine Client-ID. Keine fremden Anwendungsschlüssel verwenden.'],
-                ['type'=>'ValidationTextBox','name'=>'ClientID','caption'=>'OAuth Client-ID'],
-                ['type'=>'PasswordTextBox','name'=>'ClientSecret','caption'=>'OAuth Client-Secret'],
-                ['type'=>'ValidationTextBox','name'=>'RedirectURI','caption'=>'Registrierte HTTPS Redirect-URI']
+            ['type'=>'ExpansionPanel','caption'=>'Eigene OAuth-Anwendung (optional / Experten)','expanded'=>false,'items'=>[
+                $label('Nur verwenden, wenn Willow eine eigene OAuth-Anwendung für Symcon freigegeben hat. Für den empfohlenen Token-Import bleiben diese Felder leer.'),
+                ['type'=>'ValidationTextBox','name'=>'ClientID','caption'=>'Eigene OAuth Client-ID'],
+                ['type'=>'PasswordTextBox','name'=>'ClientSecret','caption'=>'Eigenes OAuth Client-Secret'],
+                ['type'=>'ValidationTextBox','name'=>'RedirectURI','caption'=>'Eigene registrierte HTTPS Redirect-URI'],
+                $label('Home Assistant verwendet eine eigene Rücksprungadresse (https://my.home-assistant.io/redirect/oauth). Diese nicht für eine direkte Symcon-Anmeldung verwenden: Invalid state.')
             ]]
         ],'actions'=>[
-            ['type'=>'Label','caption'=>$ready ? 'Bei Willow anmelden, danach die vollständige Rücksprungadresse einfügen. Sensoren werden anschließend automatisch abgerufen.' : 'Zuerst die freigegebenen OAuth-Anwendungsdaten eintragen und übernehmen oder einen gültigen Access-Token importieren.'],
-            ['type'=>'Button','caption'=>'Bei Willow anmelden','enabled'=>$ready,'onClick'=>'try { echo WILLOWG_StartLogin($id); } catch (Throwable $e) { echo $e->getMessage(); }'],
-            ['type'=>'ValidationTextBox','name'=>'CallbackInput','caption'=>'Vollständige Rücksprungadresse'],
-            ['type'=>'Button','caption'=>'Anmeldung abschließen und Sensoren abrufen','enabled'=>$ready,'onClick'=>'try { echo WILLOWG_CompleteLogin($id, $CallbackInput); } catch (Throwable $e) { echo $e->getMessage(); }'],
-            ['type'=>'PasswordTextBox','name'=>'TokenInput','caption'=>'Alternativ: vorhandener Access-Token'],
-            ['type'=>'Button','caption'=>'Token importieren','onClick'=>'try { echo WILLOWG_ImportToken($id, $TokenInput); } catch (Throwable $e) { echo $e->getMessage(); }'],
-            ['type'=>'Button','caption'=>'Daten jetzt aktualisieren','onClick'=>'echo WILLOWG_Update($id);'],
-            ['type'=>'Button','caption'=>'Abmelden','confirm'=>'Lokale Anmeldedaten löschen?','onClick'=>'WILLOWG_Logout($id); echo "Abgemeldet";']
+            ['type'=>'ExpansionPanel','caption'=>'1. Willow in Home Assistant einrichten','expanded'=>!$loggedIn,'items'=>[
+                $label('Voraussetzungen: Home Assistant ab 2026.10, eigenes Willow-Konto, mindestens ein bereits in der Willow-App gekoppelter Sensor.'),
+                ['type'=>'Button','caption'=>'Willow in Home Assistant hinzufügen','link'=>true,'onClick'=>'echo '.var_export($haLink,true).';'],
+                $label('Alternativ: Home Assistant öffnen → Einstellungen → Geräte & Dienste → Integration hinzufügen → Willow.'),
+                $label('Auf der Willow-Seite mit deinem eigenen Konto anmelden und den Zugriff bestätigen. Danach bei My Home Assistant auf Link account klicken. Die dort angezeigte Instanzadresse muss zu deinem Home Assistant gehören.'),
+                $label('Die Einrichtung in Home Assistant abschließen und prüfen, ob die Sensoren angezeigt werden. Wenn Willow bereits eingerichtet ist, direkt mit Schritt 2 fortfahren.')
+            ]],
+            ['type'=>'ExpansionPanel','caption'=>'2. File Editor vorbereiten','expanded'=>!$loggedIn,'items'=>[
+                $label('Bei Home Assistant OS: Einstellungen → Apps (früher Add-ons) → File Editor. Falls noch nicht vorhanden, die App installieren.'),
+                ['type'=>'Button','caption'=>'File Editor in Home Assistant öffnen','link'=>true,'onClick'=>'echo '.var_export($fileEditorLink,true).';'],
+                $label('Im File Editor auf Konfiguration gehen. Unter ignore_pattern nur den Eintrag .storage entfernen, speichern und den File Editor neu starten.'),
+                $label('Bei anderen Home-Assistant-Installationen einen lokalen Dateizugriff auf das eigene Konfigurationsverzeichnis verwenden.'),
+                $label('Nach dem Kopieren des Tokens .storage wieder ausblenden. Die Datei selbst niemals bearbeiten oder öffentlich teilen.')
+            ]],
+            ['type'=>'ExpansionPanel','caption'=>'3. Willow Access-Token finden','expanded'=>!$loggedIn,'items'=>[
+                $label('File Editor öffnen → Ordnersymbol → .storage → core.config_entries.'),
+                $label('Dateipfad: /config/.storage/core.config_entries (relativ zum Home-Assistant-Konfigurationsordner: .storage/core.config_entries).'),
+                $label('Mit Strg+F nach "domain": "willow" suchen. Im selben Willow-Eintrag den Bereich data → token → access_token suchen.'),
+                $label('Nur den Wert von access_token kopieren, ohne Anführungszeichen. Nicht den Home-Assistant-API-Token, refresh_token, client_secret oder die gesamte Datei kopieren.'),
+                $label('Beispiel: "access_token": "DEIN_WILLOW_TOKEN" → nur DEIN_WILLOW_TOKEN kopieren. Der echte Token bleibt privat.')
+            ]],
+            ['type'=>'ExpansionPanel','caption'=>'4. Token importieren und Verbindung prüfen','expanded'=>true,'items'=>[
+                $label($loggedIn ? 'Ein Token ist bereits gespeichert. Nur bei Bedarf einen neuen Token importieren; die bestehende Anmeldung bleibt bei einer fehlgeschlagenen Prüfung erhalten.' : 'Den kopierten Willow-Access-Token unten einfügen. Client-ID, Client-Secret und Rücksprungadresse sind dafür nicht erforderlich.'),
+                ['type'=>'PasswordTextBox','name'=>'TokenInput','caption'=>'Willow Access-Token (aus Home Assistant)'],
+                ['type'=>'Button','caption'=>'Token importieren und Sensoren abrufen','onClick'=>'try { echo WILLOWG_ImportToken($id, $TokenInput); WILLOWG_ReloadSetup($id); } catch (Throwable $e) { echo $e->getMessage(); }'],
+                $label('Bei Erfolg zeigt der Status Verbunden sowie die Sensoranzahl an. Bei HTTP 401/403 in Home Assistant erneut anmelden und einen gültigen Willow-Token importieren.'),
+                ['type'=>'Button','caption'=>'Verbindung / Datenabruf testen','enabled'=>$loggedIn,'onClick'=>'echo WILLOWG_Update($id); WILLOWG_ReloadSetup($id);']
+            ]],
+            ['type'=>'ExpansionPanel','caption'=>'5. Pflanzen in Symcon anlegen','expanded'=>true,'items'=>[
+                $label('Im Symcon-Objektbaum eine Instanz Willow Konfigurator erstellen. Dieses Gateway auswählen und übernehmen.'),
+                $label('Die erkannten Pflanzen in der Liste auswählen und mit Erstellen als Sensorinstanzen anlegen. Die Sensor-ID wird automatisch übernommen.'),
+                $label('Optional in jeder Sensorinstanz Archivierung, automatische Benennung und Gießwarnung einstellen. Die Pflanzenvisualisierung kann als HTMLBox verwendet werden.'),
+                $label('Nach dem Import benötigt der laufende Datenabruf kein Home Assistant. Die Home-Assistant-Verknüpfung nicht widerrufen, solange Symcon deren Token verwendet.')
+            ]],
+            ['type'=>'ExpansionPanel','caption'=>'Erweiterte Anmeldung mit eigener OAuth-Freigabe','expanded'=>false,'items'=>[
+                $label('Nur bei einer für Symcon freigegebenen eigenen Client-ID und passenden registrierten Rücksprungadresse. Oben Anwendungsdaten eintragen und übernehmen.'),
+                ['type'=>'Button','caption'=>'OAuth-Anmelde-URL erzeugen','enabled'=>$ready,'onClick'=>'try { echo WILLOWG_StartLogin($id); } catch (Throwable $e) { echo $e->getMessage(); }'],
+                $label('Die erzeugte URL im Browser öffnen und die vollständige Rücksprungadresse mit code und state hier lokal einfügen. Nicht an Home Assistant weiterleiten.'),
+                ['type'=>'PasswordTextBox','name'=>'CallbackInput','caption'=>'Vollständige Rücksprungadresse'],
+                ['type'=>'Button','caption'=>'OAuth-Anmeldung abschließen','enabled'=>$ready,'onClick'=>'try { echo WILLOWG_CompleteLogin($id, $CallbackInput); WILLOWG_ReloadSetup($id); } catch (Throwable $e) { echo $e->getMessage(); }']
+            ]],
+            ['type'=>'Button','caption'=>'Abmelden (lokalen Token löschen)','enabled'=>$loggedIn,'confirm'=>'Lokale Anmeldedaten löschen?','onClick'=>'WILLOWG_Logout($id); WILLOWG_ReloadSetup($id); echo "Abgemeldet";']
         ],'status'=>[['code'=>201,'icon'=>'error','caption'=>'Anmeldung erforderlich'],['code'=>202,'icon'=>'error','caption'=>'Cloud-Abruf fehlgeschlagen']]]);
     }
 }
