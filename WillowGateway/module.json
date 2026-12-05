@@ -1,0 +1,14 @@
+{
+  "id": "{8F95AD7D-244E-4F39-9E63-22E4A5E8B80A}",
+  "name": "WillowGateway",
+  "type": 1,
+  "vendor": "Willow",
+  "aliases": [
+    "Willow Gateway"
+  ],
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "WILLOWG",
+  "url": "https://plantwithwillow.com/"
+}

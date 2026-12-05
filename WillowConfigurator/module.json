@@ -1,0 +1,14 @@
+{
+  "id": "{7224D472-D329-4EBC-BC1E-C33D2D1A8B24}",
+  "name": "WillowConfigurator",
+  "type": 4,
+  "vendor": "Willow",
+  "aliases": [
+    "Willow Konfigurator"
+  ],
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "WILLOWC",
+  "url": "https://plantwithwillow.com/"
+}

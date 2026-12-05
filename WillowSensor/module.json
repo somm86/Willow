@@ -1,0 +1,14 @@
+{
+  "id": "{B3832E47-5249-47F0-A83A-561665EBB10B}",
+  "name": "WillowSensor",
+  "type": 3,
+  "vendor": "Willow",
+  "aliases": [
+    "Willow Sensor"
+  ],
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "WILLOWS",
+  "url": "https://plantwithwillow.com/"
+}
