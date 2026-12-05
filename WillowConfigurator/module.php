@@ -2,10 +2,10 @@
 require_once __DIR__.'/../libs/Willow.php';
 class WillowConfigurator extends IPSModule
 {
-    public function Create() { parent::Create(); $this->RegisterPropertyInteger('GatewayID',0); }
+    public function Create() { parent::Create(); $gateways = IPS_GetInstanceListByModuleID(WillowSupport::GATEWAY); $this->RegisterPropertyInteger('GatewayID',count($gateways) === 1 ? (int)$gateways[0] : 0); }
     public function ApplyChanges() { parent::ApplyChanges(); $id=$this->ReadPropertyInteger('GatewayID'); $this->SetStatus($id>0 && IPS_InstanceExists($id) && IPS_GetInstance($id)['ModuleInfo']['ModuleID']===WillowSupport::GATEWAY?102:201); }
     public function GetConfigurationForm(): string {
-        $id = $this->ReadPropertyInteger('GatewayID'); $values=[]; $message='Gateway auswählen und übernehmen.';
+        $id = $this->ReadPropertyInteger('GatewayID'); $values=[]; $message='Schritt 1: Willow Gateway auswählen und übernehmen. Schritt 2: Pflanzen in der Liste auswählen und Erstellen anklicken.';
         try {
             if ($id>0 && IPS_InstanceExists($id) && IPS_GetInstance($id)['ModuleInfo']['ModuleID'] === WillowSupport::GATEWAY) {
                 $s=WillowSupport::decode(WILLOWG_GetSnapshot($id)); $existing=[];
@@ -19,6 +19,6 @@ class WillowConfigurator extends IPSModule
                 $message=($s['cloud'] ?? false) ? 'Gefundene Sensoren: '.count($s['devices'] ?? []) : 'Keine aktuelle Cloud-Liste. Gateway aktualisieren; vorhandene Instanzen bleiben erhalten.';
             }
         } catch (Throwable $e) { $message='Gateway-Daten konnten nicht gelesen werden.'; }
-        return WillowSupport::json(['elements'=>[['type'=>'SelectInstance','name'=>'GatewayID','caption'=>'Willow Gateway'],['type'=>'Label','caption'=>$message]],'actions'=>[['type'=>'Configurator','caption'=>'Willow Pflanzen','rowCount'=>12,'columns'=>[['name'=>'name','caption'=>'Pflanze','width'=>'auto'],['name'=>'location','caption'=>'Standort','width'=>'auto'],['name'=>'sensor','caption'=>'Sensor-ID','width'=>'auto']],'values'=>$values]],'status'=>[['code'=>201,'icon'=>'error','caption'=>'Gateway auswählen']]]);
+        return WillowSupport::json(['elements'=>[['type'=>'SelectInstance','name'=>'GatewayID','caption'=>'Willow Gateway'],['type'=>'Label','caption'=>'Bei nur einem vorhandenen Gateway wird dieses bei einer neuen Konfiguratorinstanz automatisch vorausgewählt.'],['type'=>'Label','caption'=>$message],['type'=>'Label','caption'=>'Pflanzenname und Sensor-ID werden beim Erstellen automatisch übernommen. Bestehende Instanzen müssen nicht erneut angelegt werden.']],'actions'=>[['type'=>'Configurator','caption'=>'Willow Pflanzen','rowCount'=>12,'columns'=>[['name'=>'name','caption'=>'Pflanze','width'=>'auto'],['name'=>'location','caption'=>'Standort','width'=>'auto'],['name'=>'sensor','caption'=>'Sensor-ID','width'=>'auto']],'values'=>$values]],'status'=>[['code'=>201,'icon'=>'error','caption'=>'Gateway auswählen']]]);
     }
 }
