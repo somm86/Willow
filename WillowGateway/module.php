@@ -41,7 +41,7 @@ class WillowGateway extends IPSModule
         });
     }
     public function CompleteLogin(string $callback): string {
-        return $this->locked(function() use ($callback) {
+        $result = $this->locked(function() use ($callback) {
             $cfg = $this->config(); $pending = WillowSupport::decode($this->ReadAttributeString('Pending') ?: '{}');
             $parts = parse_url(trim($callback)); $expected = parse_url($cfg['redirect_uri']);
             if (!is_array($parts)) throw new RuntimeException('Ungültige Rücksprungadresse');
@@ -53,11 +53,13 @@ class WillowGateway extends IPSModule
             if (!is_string($q['code'] ?? null) || $q['code']==='') throw new RuntimeException('Willow hat keinen Autorisierungscode geliefert');
             $t = WillowSupport::request('/oauth/token/','',$cfg+['grant_type'=>'authorization_code','code'=>$q['code']]);
             $this->acceptToken($this->normalizeToken($t));
-            return 'Anmeldung erfolgreich. Jetzt Daten aktualisieren.';
+            return 'Anmeldung erfolgreich.';
         });
+        return $result.' '.$this->Update();
     }
     public function ImportToken(string $token): string {
-        return $this->locked(function() use ($token){ $this->acceptToken($this->normalizeToken(['access_token'=>trim($token)])); return 'Token geprüft und gespeichert. Jetzt Daten aktualisieren.'; });
+        $result = $this->locked(function() use ($token){ $this->acceptToken($this->normalizeToken(['access_token'=>trim($token)])); return 'Token geprüft und gespeichert.'; });
+        return $result.' '.$this->Update();
     }
     private function normalizeToken(array $t, array $old=[]): array {
         if (!is_string($t['access_token'] ?? null) || trim($t['access_token']) === '') throw new RuntimeException('Kein Access-Token erhalten');
@@ -107,17 +109,23 @@ class WillowGateway extends IPSModule
         return WillowSupport::json($s);
     }
     public function GetConfigurationForm(): string {
+        $ready = false;
+        try { $this->config(); $ready = true; } catch (Throwable $e) { /* OAuth registration not configured yet. */ }
+        $loggedIn = $this->ReadAttributeString('Token') !== '';
         return WillowSupport::json(['elements'=>[
-            ['type'=>'Label','caption'=>'Willow Cloud – eigene OAuth-Anwendungsdaten verwenden oder vorhandenen Access-Token importieren.'],
+            ['type'=>'Label','caption'=>'Willow Cloud – '.($loggedIn ? 'Anmeldedaten gespeichert' : ($ready ? 'Bereit zur Anmeldung' : 'OAuth-Freigabe erforderlich'))],
             ['type'=>'NumberSpinner','name'=>'Interval','caption'=>'Abfrageintervall (Minuten)','minimum'=>5,'maximum'=>1440],
-            ['type'=>'ValidationTextBox','name'=>'ClientID','caption'=>'OAuth Client-ID'],
-            ['type'=>'PasswordTextBox','name'=>'ClientSecret','caption'=>'OAuth Client-Secret'],
-            ['type'=>'ValidationTextBox','name'=>'RedirectURI','caption'=>'Registrierte HTTPS Redirect-URI']
+            ['type'=>'ExpansionPanel','caption'=>'OAuth-Anwendungsdaten (einmalige Einrichtung)','expanded'=>!$ready && !$loggedIn,'items'=>[
+                ['type'=>'Label','caption'=>'Willow muss die Anwendung freigeben. Die normale E-Mail-Adresse ist keine Client-ID. Keine fremden Anwendungsschlüssel verwenden.'],
+                ['type'=>'ValidationTextBox','name'=>'ClientID','caption'=>'OAuth Client-ID'],
+                ['type'=>'PasswordTextBox','name'=>'ClientSecret','caption'=>'OAuth Client-Secret'],
+                ['type'=>'ValidationTextBox','name'=>'RedirectURI','caption'=>'Registrierte HTTPS Redirect-URI']
+            ]]
         ],'actions'=>[
-            ['type'=>'Label','caption'=>'Erst Einstellungen übernehmen, dann Anmeldung starten. URL im Browser öffnen und nach Anmeldung die vollständige Rücksprungadresse hier einfügen.'],
-            ['type'=>'Button','caption'=>'Anmelde-URL erzeugen','onClick'=>'try { echo WILLOWG_StartLogin($id); } catch (Throwable $e) { echo $e->getMessage(); }'],
+            ['type'=>'Label','caption'=>$ready ? 'Bei Willow anmelden, danach die vollständige Rücksprungadresse einfügen. Sensoren werden anschließend automatisch abgerufen.' : 'Zuerst die freigegebenen OAuth-Anwendungsdaten eintragen und übernehmen oder einen gültigen Access-Token importieren.'],
+            ['type'=>'Button','caption'=>'Bei Willow anmelden','enabled'=>$ready,'onClick'=>'try { echo WILLOWG_StartLogin($id); } catch (Throwable $e) { echo $e->getMessage(); }'],
             ['type'=>'ValidationTextBox','name'=>'CallbackInput','caption'=>'Vollständige Rücksprungadresse'],
-            ['type'=>'Button','caption'=>'Anmeldung abschließen','onClick'=>'try { echo WILLOWG_CompleteLogin($id, $CallbackInput); } catch (Throwable $e) { echo $e->getMessage(); }'],
+            ['type'=>'Button','caption'=>'Anmeldung abschließen und Sensoren abrufen','enabled'=>$ready,'onClick'=>'try { echo WILLOWG_CompleteLogin($id, $CallbackInput); } catch (Throwable $e) { echo $e->getMessage(); }'],
             ['type'=>'PasswordTextBox','name'=>'TokenInput','caption'=>'Alternativ: vorhandener Access-Token'],
             ['type'=>'Button','caption'=>'Token importieren','onClick'=>'try { echo WILLOWG_ImportToken($id, $TokenInput); } catch (Throwable $e) { echo $e->getMessage(); }'],
             ['type'=>'Button','caption'=>'Daten jetzt aktualisieren','onClick'=>'echo WILLOWG_Update($id);'],
