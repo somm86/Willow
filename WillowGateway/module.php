@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/../libs/Willow.php';
+require_once __DIR__.'/../libs/Overview.php';
 class WillowGateway extends IPSModule
 {
     public function Create() {
@@ -14,13 +15,17 @@ class WillowGateway extends IPSModule
         $this->RegisterVariableInteger('Count','Sensoren','',30);
         $this->RegisterVariableInteger('LastUpdate','Letzter erfolgreicher Abruf','~UnixTimestamp',40);
         $this->RegisterVariableString('Info','Status','',50);
+        $this->RegisterVariableString('PlantsOverview','Pflanzenübersicht','~HTMLBox',60);
         $this->RegisterTimer('Poll',0,'WILLOWG_Update($_IPS["TARGET"]);');
+        $this->RegisterTimer('Overview',0,'WILLOWG_RefreshOverview($_IPS["TARGET"]);');
     }
     public function ApplyChanges() {
         parent::ApplyChanges();
         $this->SetTimerInterval('Poll', $this->ReadAttributeString('Token') === '' ? 0 : max(5,min(1440,$this->ReadPropertyInteger('Interval')))*60000);
         if ($this->ReadAttributeString('Token') === '') { $this->SetValue('CloudOK',false); $this->SetValue('Info','Anmeldung erforderlich'); $this->SetStatus(201); }
         else { $this->SetStatus(102); }
+        $this->SetTimerInterval('Overview',60000);
+        $this->RefreshOverview();
     }
     private function locked(callable $fn) {
         $key = 'WillowGateway_'.$this->InstanceID;
@@ -83,6 +88,7 @@ class WillowGateway extends IPSModule
     }
     public function Logout(): void {
         $this->locked(function(){ $this->WriteAttributeString('Token',''); $this->WriteAttributeString('Pending',''); $this->SetTimerInterval('Poll',0); $this->SetValue('CloudOK',false); $this->SetValue('Info','Abgemeldet – letzte Messwerte bleiben erhalten'); $this->SetStatus(201); });
+        $this->RefreshOverview();
     }
     public function Update(): string {
         try { return $this->locked(function(){
@@ -102,11 +108,38 @@ class WillowGateway extends IPSModule
                 $this->SetValue('CloudOK',false); $this->SetValue('Info',$msg); $this->SetStatus(in_array($e->getCode(),[401,403],true)?201:202); return $msg;
             }
         }); } catch (Throwable $e) { return 'Eine Aktualisierung läuft bereits.'; }
+        finally { $this->RefreshOverview(); }
     }
     public function GetSnapshot(): string {
         $s = WillowSupport::decode($this->ReadAttributeString('Snapshot') ?: '{}');
         $s['cloud'] = GetValue($this->GetIDForIdent('CloudOK')) && (time()-($s['fetched'] ?? 0) <= max(900, $this->ReadPropertyInteger('Interval')*120+120));
         return WillowSupport::json($s);
+    }
+    // Render cache only: no extra network calls, even when threshold settings change.
+    public function RefreshOverview(): string {
+        try {
+            $settings = [];
+            $instances = IPS_GetInstanceListByModuleID(WillowSupport::SENSOR);
+            sort($instances,SORT_NUMERIC);
+            foreach ($instances as $instance) {
+                try {
+                    $cfg = WillowSupport::decode(IPS_GetConfiguration($instance));
+                    if ((int)($cfg['GatewayID'] ?? 0) !== $this->InstanceID) continue;
+                    $sensor = (string)($cfg['SensorID'] ?? '');
+                    if ($sensor === '' || isset($settings[$sensor])) continue;
+                    // Configuration of the corresponding sensor overrides the defaults.
+                    $settings[$sensor] = ['water'=>$cfg['WaterThreshold'] ?? 30, 'battery'=>$cfg['BatteryThreshold'] ?? 20, 'maxAge'=>$cfg['MaxAgeHours'] ?? 6];
+                } catch (Throwable $e) { /* A missing sensor instance must not prevent the overview. */ }
+            }
+            $snapshot = WillowSupport::decode($this->GetSnapshot());
+            $html = WillowOverview::render($snapshot,$settings,time(),$this->ReadAttributeString('Token') !== '');
+            if (GetValue($this->GetIDForIdent('PlantsOverview')) !== $html) $this->SetValue('PlantsOverview',$html);
+            return 'Pflanzenübersicht aktualisiert.';
+        } catch (Throwable $e) {
+            $this->SendDebug('Pflanzenübersicht','Darstellung fehlgeschlagen: '.$e->getMessage(),0);
+            $this->SetValue('PlantsOverview','<div style="padding:12px;color:#e5bb83">Pflanzenübersicht konnte nicht aktualisiert werden.</div>');
+            return 'Pflanzenübersicht konnte nicht aktualisiert werden.';
+        }
     }
     public function ReloadSetup(): void { $this->ReloadForm(); }
     public function GetConfigurationForm(): string {
@@ -163,6 +196,8 @@ class WillowGateway extends IPSModule
                 $label('Im Symcon-Objektbaum eine Instanz Willow Konfigurator erstellen. Dieses Gateway auswählen und übernehmen.'),
                 $label('Die erkannten Pflanzen in der Liste auswählen und mit Erstellen als Sensorinstanzen anlegen. Die Sensor-ID wird automatisch übernommen.'),
                 $label('Optional in jeder Sensorinstanz Archivierung, automatische Benennung und Gießwarnung einstellen. Die Pflanzenvisualisierung kann als HTMLBox verwendet werden.'),
+                $label('Die Variable Pflanzenübersicht unter diesem Gateway zeigt automatisch alle gekoppelten Pflanzen als HTMLBox. Individuelle Gieß- und Batterieschwellen werden aus den Sensorinstanzen übernommen.'),
+                ['type'=>'Button','caption'=>'Pflanzenübersicht aktualisieren','onClick'=>'echo WILLOWG_RefreshOverview($id);'],
                 $label('Nach dem Import benötigt der laufende Datenabruf kein Home Assistant. Die Home-Assistant-Verknüpfung nicht widerrufen, solange Symcon deren Token verwendet.')
             ]],
             ['type'=>'ExpansionPanel','caption'=>'Erweiterte Anmeldung mit eigener OAuth-Freigabe','expanded'=>false,'items'=>[
