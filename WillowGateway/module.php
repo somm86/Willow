@@ -144,11 +144,18 @@ class WillowGateway extends IPSModule
                     $sensor = (string)($cfg['SensorID'] ?? '');
                     if ($sensor === '' || isset($settings[$sensor])) continue;
                     // Configuration of the corresponding sensor overrides the defaults.
-                    $settings[$sensor] = ['water'=>$cfg['WaterThreshold'] ?? 30, 'battery'=>$cfg['BatteryThreshold'] ?? 20, 'maxAge'=>$cfg['MaxAgeHours'] ?? 6];
+                    // Do not associate a cached history from an instance whose sensor assignment changed.
+                    if (($info['InstanceStatus'] ?? null) === 203) continue;
+                    $settings[$sensor] = ['water'=>$cfg['WaterThreshold'] ?? 30, 'battery'=>$cfg['BatteryThreshold'] ?? 20, 'maxAge'=>$cfg['MaxAgeHours'] ?? 6, 'configured'=>true];
+                    $historyID = @IPS_GetObjectIDByIdent('HistoryData',$instance);
+                    if (is_int($historyID) && $historyID > 0) {
+                        $history = @GetValue($historyID);
+                        if (is_string($history)) $settings[$sensor]['history'] = WillowHistory::cache($history,$this->InstanceID.':'.$sensor);
+                    }
                 } catch (Throwable $e) { /* A missing sensor instance must not prevent the overview. */ }
             }
             $snapshot = WillowSupport::decode($this->GetSnapshot());
-            $html = WillowOverview::render($snapshot,$settings,time(),$this->ReadAttributeString('Token') !== '');
+            $html = WillowOverview::render($snapshot,$settings,time(),$this->ReadAttributeString('Token') !== '','gateway_'.$this->InstanceID);
             if (GetValue($this->GetIDForIdent('PlantsOverview')) !== $html) $this->SetValue('PlantsOverview',$html);
             return 'Pflanzenübersicht aktualisiert.';
         } catch (Throwable $e) {
