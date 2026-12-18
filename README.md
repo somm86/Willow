@@ -11,6 +11,7 @@ Eigenständiges, inoffizielles PHP-Modul für IP-Symcon (Ziel: 9.1, Mindestversi
 3. `WillowConfigurator` (Alias `Willow Konfigurator`) erstellen. Das vorhandene Gateway im Instanzauswahldialog auswählen und übernehmen.
 4. Die gewünschten Pflanzen in der Konfiguratorliste erstellen. Alternativ `WillowSensor` manuell anlegen und Gateway und Sensor-ID eintragen.
 5. Pro Sensor optional die Archivierung und automatische Benennung aktivieren. Die Variable `Pflanzenvisualisierung` als HTMLBox in der Visualisierung verwenden. Darstellung in IPSView muss am Client geprüft werden.
+6. Für die gemeinsame Anzeige aller Pflanzen die Variable **Pflanzenübersicht** unter dem Willow Gateway als HTMLBox in die Visualisierung aufnehmen. Sie wird automatisch angelegt und aktualisiert; keine zusätzliche Instanz erforderlich.
 
 ## Anmeldung – Schritt für Schritt
 
@@ -53,6 +54,19 @@ Nur für eine von Willow für Symcon freigegebene eigene Anwendung: Client-ID, g
 Die Home-Assistant-Rücksprungadresse `https://my.home-assistant.io/redirect/oauth` ist **nicht** für die direkte Symcon-Anmeldung geeignet (Invalid state). Deshalb werden keine Home-Assistant-Anwendungsdaten als Symcon-OAuth-Konfiguration vorausgefüllt.
 
 Tokens mit einer von Willow angegebenen Ablaufzeit werden bei vorhandenem Refresh-Token erneuert; ohne Ablaufzeit erfolgt ein Refresh erst bei HTTP 401/403. Ohne Refresh-Token ist erneute Anmeldung erforderlich. Keine Secrets werden in Debug-Ausgaben geschrieben. Zugangsdaten/Token liegen in Symcon-Eigenschaften bzw. -Attributen, nicht im Repository. Backups und administrative Zugänge schützen. Abmelden löscht lokale Tokens, widerruft aber keine Tokens bei Willow. Für ein anderes Konto ein separates Gateway anlegen, um alte Archivdaten nicht zu vermischen.
+
+## Zentrale Pflanzenübersicht
+
+Ab Build 7 besitzt jedes Willow Gateway automatisch eine HTMLBox-Variable **Pflanzenübersicht** (Ident `PlantsOverview`). Sie zeigt alle in diesem Willow-Konto gekoppelten Pflanzen, einschließlich noch nicht in Symcon angelegter Sensoren.
+
+- Pflanze, Standort, Bodenfeuchtigkeit, Temperatur, Luftfeuchtigkeit, Lichtintensität, Batteriestand, letzte Messung und Status.
+- Übersichtszähler für Pflanzen, Gießhinweise, niedrigen Batteriestand und nicht aktuelle bzw. unvollständige Messungen.
+- Pflanzen mit aktuellen Warnwerten zuerst, danach Pflanzen mit unvollständigen oder veralteten Daten, anschließend alphabetisch. Die Schwellen werden von zugeordneten WillowSensor-Instanzen übernommen (ohne Sensorinstanz: 30 % Bodenfeuchtigkeit, 20 % Batterie und sechs Stunden maximale Messwertalterung).
+- Farbige Balken für Bodenfeuchtigkeit und Batterie; der kleine Grenzstrich markiert die jeweilige Warnschwelle. Die Übersicht löst selbst keine Push-Meldungen aus.
+- Fehlende oder ungültige aktuelle Felder erscheinen als Strich (nicht als 0). Bei fehlender Cloud-Verbindung oder veralteten Messungen werden zuletzt im Gateway-Cache verfügbare Werte als nicht aktuell dargestellt und keine Warnwerte gezählt.
+- Automatische Aktualisierung aus dem vorhandenen Gateway-Cache nach dem Cloud-Abruf und einmal pro Minute. Keine zusätzliche Willow-API-Abfrage; Änderungen der Sensor-Grenzwerte werden beim nächsten Abgleich sichtbar. Die Darstellung verwendet eine kompakte Tabelle mit Mobilansicht, soweit der jeweilige HTMLBox-Client das CSS unterstützt.
+
+Zum Einrichten einfach Modul aktualisieren, unter dem Gateway die Variable **Pflanzenübersicht** öffnen oder in IPSView bzw. die Symcon-Visualisierung als HTMLBox einfügen. Bestehende einzelne Pflanzenvisualisierungen, Warnungen und Archivierung bleiben unverändert. Bei mehreren Willow-Konten wird je Gateway eine eigene Übersicht angelegt.
 
 ## Messwerte und Automationen
 
