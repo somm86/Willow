@@ -53,10 +53,20 @@ class WillowSensor extends IPSModule
     private function EnableArchive(): void {
         $a = IPS_GetInstanceListByModuleID('{43192F0B-135B-4CE7-A0A7-1475603F3060}');
         if (!$a) return;
+        $archiveID = $a[0];
         foreach (self::MAP as $ident) {
-            $v = $this->GetIDForIdent($ident); AC_SetAggregationType($a[0],$v,0); AC_SetLoggingStatus($a[0],$v,true);
+            $v = $this->GetIDForIdent($ident);
+            // Existing archive settings and history must remain untouched.
+            if (AC_GetLoggingStatus($archiveID, $v)) continue;
+
+            // Symcon requires logging to be enabled before setting aggregation.
+            if (!AC_SetLoggingStatus($archiveID, $v, true)) continue;
+            if (AC_GetLoggingStatus($archiveID, $v) && AC_GetAggregationType($archiveID, $v) !== 0) {
+                if (AC_SetAggregationType($archiveID, $v, 0)) {
+                    AC_ReAggregateVariable($archiveID, $v);
+                }
+            }
         }
-        IPS_ApplyChanges($a[0]);
     }
     private function put(string $ident, $value): void {
         if (GetValue($this->GetIDForIdent($ident)) !== $value) $this->SetValue($ident,$value);
