@@ -42,6 +42,7 @@ final class WillowOverview
                 'location'=>(string)($device['location'] ?? ''),
                 'sample'=>$sample, 'timely'=>$timely, 'status'=>$status,
                 'waterThreshold'=>$waterThreshold, 'batteryThreshold'=>$batteryThreshold,
+                'history'=>$cfg['history'] ?? [], 'configured'=>(bool)($cfg['configured'] ?? false),
                 'water'=>$timely && $sample['moisture'] !== null && $sample['moisture'] < $waterThreshold,
                 'battery'=>$timely && $sample['battery_life'] !== null && $sample['battery_life'] < $batteryThreshold
             ];
@@ -54,7 +55,7 @@ final class WillowOverview
         return $rows;
     }
 
-    private static function metricCell(array $row, string $key, array $metric): string
+    private static function metricCell(array $row, string $key, array $metric, bool $charts): string
     {
         [$label,$unit,$digits] = $metric;
         $value = $row['sample'][$key];
@@ -63,7 +64,7 @@ final class WillowOverview
         $color = !$row['timely'] || $value === null ? '#a4aeb5' : ($low ? '#ffae83' : ($threshold !== null ? '#9bd8aa' : '#eff3f5'));
         $text = $value === null ? '—' : number_format($value,$digits,',','.').' '.$unit;
         $html = '<td data-label="'.WillowSupport::esc($label).'" style="padding:12px 9px;border-bottom:1px solid #303a40;vertical-align:middle;white-space:nowrap">'
-            .'<div style="font-size:15px;font-weight:650;color:'.$color.'">'.WillowSupport::esc($text).'</div>';
+            .($charts ? WillowHistory::button($row['id'],$key,$text,$color,15) : '<div style="font-size:15px;font-weight:650;color:'.$color.'">'.WillowSupport::esc($text).'</div>');
         if ($threshold !== null && $value !== null) {
             $width = max(0,min(100,$value));
             $html .= '<div role="presentation" style="height:5px;width:100%;min-width:50px;background:#3d484e;border-radius:4px;position:relative;margin:6px 0 4px">'
@@ -74,7 +75,7 @@ final class WillowOverview
         return $html.'</td>';
     }
 
-    public static function render(array $snapshot, array $settings, int $now, bool $loggedIn): string
+    public static function render(array $snapshot, array $settings, int $now, bool $loggedIn, string $scope = ''): string
     {
         $cloud = $loggedIn && (bool)($snapshot['cloud'] ?? false);
         $devices = $snapshot['devices'] ?? [];
@@ -109,14 +110,16 @@ final class WillowOverview
             $html .= '<th scope="col" style="padding:10px 9px;white-space:nowrap">'.$esc($label).'</th>';
         }
         $html .= '</tr></thead><tbody>';
+        $series = [];
         foreach ($rows as $row) {
+            if ($scope !== '') $series += WillowHistory::series($row,$row['history'],$row['waterThreshold'],$row['batteryThreshold'],$row['configured'] ? 'Diagrammdaten werden vorbereitet.' : 'Noch keine Sensorinstanz in Symcon angelegt.');
             $warning = $row['water'] || $row['battery'];
             $html .= '<tr style="background:'.($warning ? '#2b302e' : '#20282d').'">'
                 .'<td style="padding:12px 9px;border-bottom:1px solid #303a40;border-left:3px solid '.($warning ? '#ffae83' : ($row['status'] === 'Aktuelle Messung' ? '#78ab89' : '#b5a078')).';min-width:100px;overflow-wrap:anywhere;vertical-align:middle">'
                 .'<div style="font-size:15px;font-weight:650;color:#eff3f5">'.$esc($row['name']).'</div>';
             if ($row['location'] !== '') $html .= '<div style="font-size:11px;color:#adb9bf;margin-top:3px">'.$esc($row['location']).'</div>';
             $html .= '</td>';
-            foreach (self::METRICS as $key=>$metric) $html .= self::metricCell($row,$key,$metric);
+            foreach (self::METRICS as $key=>$metric) $html .= self::metricCell($row,$key,$metric,$scope !== '');
             $timestamp = $row['sample']['timestamp'];
             $date = $timestamp > 0 ? date('d.m.Y',$timestamp).'<br>'.date('H:i',$timestamp) : '—';
             $html .= '<td data-label="Letzte Messung" style="padding:12px 9px;border-bottom:1px solid #303a40;color:#bac4ca;white-space:nowrap">'.$date.'</td>'
@@ -127,7 +130,8 @@ final class WillowOverview
             elseif (!$warning) $html .= '<span style="color:#9bd8aa">Keine Warnung</span>';
             $html .= '</td></tr>';
         }
-        return $html.'</tbody></table></div><div style="color:#aab5bc;font-size:11px;margin-top:10px">Letzter Cloud-Abruf: '
+        $html .= '</tbody></table></div><div style="color:#aab5bc;font-size:11px;margin-top:10px">Letzter Cloud-Abruf: '
             .$esc($fetch > 0 ? date('d.m.Y H:i',$fetch) : '—').' · Grenzstrich in den Balken = eingestellter Warnwert.</div></section>';
+        return $scope === '' ? $html : WillowHistory::wrap($html,$series,$scope);
     }
 }
