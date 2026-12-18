@@ -10,9 +10,11 @@ class WillowSensor extends IPSModule
         $this->RegisterPropertyInteger('MaxAgeHours',6);
         $this->RegisterPropertyInteger('WaterThreshold',30);
         $this->RegisterPropertyBoolean('Archive',false);
+        $this->RegisterPropertyBoolean('DeleteArchiveAfter6Months',false);
         $this->RegisterPropertyBoolean('AutoName',false);
         $this->RegisterAttributeString('LastData','');
         $this->RegisterAttributeString('Identity','');
+        $this->RegisterAttributeString('ManagedRetention','{}');
         $this->EnsureProfiles();
         $this->RegisterVariableFloat('Temperature','Temperatur','Willow.Temperature',10);
         $this->RegisterVariableFloat('Humidity','Luftfeuchtigkeit','Willow.Percent',20);
@@ -46,25 +48,65 @@ class WillowSensor extends IPSModule
             $this->SetTimerInterval('Sync',0); $this->SetValue('Online',false); $this->SetValue('NeedsWater',false); $this->SetValue('Info','Sensorzuordnung geändert. Neue Instanz anlegen, um Archivdaten nicht zu vermischen.'); $this->SetValue('Dashboard',WillowSupport::dashboard(WillowSupport::decode($this->ReadAttributeString('LastData') ?: '{}'),'Sensorzuordnung geändert',$this->ReadPropertyInteger('WaterThreshold'))); $this->SetStatus(203); return;
         }
         if ($this->ReadPropertyInteger('GatewayID') > 0 && $this->ReadPropertyString('SensorID') !== '') $this->WriteAttributeString('Identity',$identity);
-        if ($this->ReadPropertyBoolean('Archive')) $this->EnableArchive();
+        $this->ConfigureArchive();
         $this->SetTimerInterval('Sync',60000);
         $this->Sync();
     }
-    private function EnableArchive(): void {
+    private function ConfigureArchive(): void {
+        $enableLogging = $this->ReadPropertyBoolean('Archive');
+        $enableRetention = $enableLogging && $this->ReadPropertyBoolean('DeleteArchiveAfter6Months');
+        $managed = WillowSupport::decode($this->ReadAttributeString('ManagedRetention') ?: '{}');
+        if (!$enableLogging && !$managed) return;
+
         $a = IPS_GetInstanceListByModuleID('{43192F0B-135B-4CE7-A0A7-1475603F3060}');
         if (!$a) return;
         $archiveID = $a[0];
         foreach (self::MAP as $ident) {
             $v = $this->GetIDForIdent($ident);
-            // Existing archive settings and history must remain untouched.
-            if (AC_GetLoggingStatus($archiveID, $v)) continue;
+            $key = $archiveID.':'.$v;
+            $changed = false;
 
-            // Symcon requires logging to be enabled before setting aggregation.
-            if (!AC_SetLoggingStatus($archiveID, $v, true)) continue;
-            if (AC_GetLoggingStatus($archiveID, $v) && AC_GetAggregationType($archiveID, $v) !== 0) {
-                if (AC_SetAggregationType($archiveID, $v, 0)) {
-                    AC_ReAggregateVariable($archiveID, $v);
+            // Enable logging first. Never stop or alter existing logging here.
+            if (!AC_GetLoggingStatus($archiveID, $v)) {
+                if (!$enableLogging || !AC_SetLoggingStatus($archiveID, $v, true)) continue;
+                if (!AC_GetLoggingStatus($archiveID, $v)) continue;
+                if (AC_GetAggregationType($archiveID, $v) !== 0) {
+                    $changed = AC_SetAggregationType($archiveID, $v, 0);
                 }
+            }
+
+            // Only manage the 6-month rule; do not touch other month offsets.
+            if ($enableRetention || array_key_exists($key, $managed)) {
+                $previous = -1;
+                foreach (AC_GetCompaction($archiveID, $v) as $entry) {
+                    if ((int)$entry['MonthOffset'] === 6) {
+                        $previous = (int)$entry['CompactionType'];
+                        break;
+                    }
+                }
+                if ($enableRetention && $previous !== 7) {
+                    if (AC_SetCompaction($archiveID, $v, 6, 7)) {
+                        // Remember a prior manual rule so it can be restored.
+                        if (!array_key_exists($key, $managed)) $managed[$key] = $previous;
+                        $this->WriteAttributeString('ManagedRetention', WillowSupport::json($managed));
+                        $changed = true;
+                    } else {
+                        IPS_LogMessage('Willow Sensor', 'Löschregel konnte nicht gesetzt werden (Variable '.$v.').');
+                    }
+                } elseif (!$enableRetention && array_key_exists($key, $managed)) {
+                    // Undo only the rule installed by this module, not manual changes.
+                    if ($previous !== 7 || AC_SetCompaction($archiveID, $v, 6, (int)$managed[$key])) {
+                        unset($managed[$key]);
+                        $this->WriteAttributeString('ManagedRetention', WillowSupport::json($managed));
+                        if ($previous === 7) $changed = true;
+                    } else {
+                        IPS_LogMessage('Willow Sensor', 'Löschregel konnte nicht zurückgenommen werden (Variable '.$v.').');
+                    }
+                }
+            }
+            // Required by Symcon after changing aggregation or compaction.
+            if ($changed && !AC_ReAggregateVariable($archiveID, $v)) {
+                IPS_LogMessage('Willow Sensor', 'Reaggregation konnte nicht gestartet werden (Variable '.$v.').');
             }
         }
     }
@@ -112,6 +154,8 @@ class WillowSensor extends IPSModule
             ['type'=>'NumberSpinner','name'=>'MaxAgeHours','caption'=>'Messung veraltet nach (Stunden)','minimum'=>1,'maximum'=>168],
             ['type'=>'NumberSpinner','name'=>'WaterThreshold','caption'=>'Gießhinweis unter (%)','minimum'=>0,'maximum'=>100],
             ['type'=>'CheckBox','name'=>'Archive','caption'=>'Messwerte im Archive Handler protokollieren (aktiviert Logging)'],
+            ['type'=>'CheckBox','name'=>'DeleteArchiveAfter6Months','caption'=>'Verdichten: Werte nach 6 Monaten löschen'],
+            ['type'=>'Label','caption'=>'Nur zusammen mit der Archivierung aktivieren. Ältere Archivwerte werden dauerhaft gelöscht (auch bereits gespeicherte Werte). Beim Deaktivieren wird die vom Modul gesetzte Löschregel zurückgenommen; bereits gelöschte Werte bleiben verloren. Andere Verdichtungsregeln bleiben bestehen.'],
             ['type'=>'CheckBox','name'=>'AutoName','caption'=>'Instanz automatisch nach Pflanze benennen'],
             ['type'=>'Label','caption'=>'Messwerte bleiben bei Ausfällen erhalten. Automationen sollten zusätzlich Messwerte aktuell prüfen. Sensorzuordnung nach Einrichtung nicht ändern.']
         ],'actions'=>[['type'=>'Button','caption'=>'Messwerte aus Gateway übernehmen','onClick'=>'echo WILLOWS_Sync($id);']], 'status'=>[['code'=>202,'icon'=>'error','caption'=>'Keine aktuelle vollständige Messung'],['code'=>203,'icon'=>'error','caption'=>'Sensorzuordnung geändert']]]);
