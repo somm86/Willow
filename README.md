@@ -70,10 +70,24 @@ Tokens mit einer von Willow angegebenen Ablaufzeit werden bei vorhandenem Refres
 | LastReading | Letzte Messung | Unix-Zeit |
 | Online | Messwerte aktuell | Boolean |
 | NeedsWater | Gießen empfohlen | Boolean |
+| BatteryLow | Batterie schwach | Boolean |
 | Info | Messstatus | Text |
 | Dashboard | Pflanzenvisualisierung | HTMLBox |
 
 Der Gießhinweis wird bei einer aktuellen, vollständigen Messung unterhalb des konfigurierbaren Grenzwerts (standardmäßig 30 %) aktiviert. Das ist ein frei einstellbarer Richtwert, keine artspezifische Willow-Empfehlung. `Online` ist eine abgeleitete Aussage über die Aktualität der Daten (standardmäßig maximal sechs Stunden alt), kein vom Gerät gemeldeter Online-Status. Bei fehlenden Feldern und API-Ausfällen bleiben vorhandene Werte erhalten. Noch nie empfangene Statusvariablen können in Symcon initial 0 anzeigen; `Online` ist dann false und die HTMLBox zeigt einen Strich. Vor Automationen immer `Online` prüfen. Historische Daten der Willow Cloud werden nicht importiert; der Archive Handler zeichnet lokale Wertänderungen ab Aktivierung auf. Das Archiv-Optionsfeld aktiviert die Protokollierung; ein späteres Deaktivieren der Option schaltet bereits eingerichtetes Logging nicht automatisch ab (im Archive Handler ändern).
+
+### Push-Benachrichtigungen pro Pflanze
+
+1. Die jeweilige **Willow Sensor**-Instanz öffnen und den Abschnitt **Benachrichtigungen** ausklappen.
+2. Grenzwerte setzen: Bodenfeuchtigkeit (standardmäßig 30 %; bestehende Einstellung bleibt erhalten) und Batteriestand (standardmäßig 20 %). Beide Warnungen lassen sich unabhängig voneinander aktivieren.
+3. Unter **Empfänger-Visualisierung** die Kachel- oder WebFront-Visualisierung auswählen, der das Smartphone in der Symcon-Kerninstanz **Notification Control** zugeordnet ist. Eine gültige Symcon-Subskription und die Registrierung der mobilen App sind Voraussetzung.
+4. Änderungen übernehmen und auf **Testbenachrichtigung senden** klicken. Den tatsächlichen Empfang auf dem Smartphone überprüfen.
+
+Beispiel: „Willow: Gießen — Monstera: Bodenfeuchtigkeit 24,0 % (Grenzwert 30 %). Bitte gießen.“ Die Meldungen enthalten den Pflanzennamen, aktuellen Messwert und Grenzwert.
+
+Eine Meldung wird je Warnung und Sensor nur einmal pro Unterschreitung angefordert, auch wenn der Wert bei der Aktivierung schon unter dem Grenzwert liegt. Erst eine gültige Messung am oder über dem Grenzwert setzt die Warnung zurück. Der Zustand bleibt bei Neustarts erhalten. Ein fehlgeschlagener Versand wird bei weiterhin gültigen und zu niedrigen Messwerten frühestens nach 15 Minuten erneut versucht. Fehlende, unplausible, veraltete oder ältere Messwerte lösen keine Meldung aus und setzen keine Warnung zurück. Der Batteriestand wird wie die Anzeige auf ganze Prozent gerundet. Die Variable `BatteryLow` ist bei einem gültigen, aktuellen Batteriestand unterhalb des Grenzwertes true; sie ist unabhängig von der Push-Aktivierung. Bei fehlendem oder veraltetem Messwert ist sie false. Für Automationen immer die Aktualität der Daten berücksichtigen. Keine zusätzlichen Cloud-Abfragen; die Prüfung erfolgt beim bestehenden minütlichen Sensorabgleich mit dem Gateway-Cache.
+
+Beide Push-Warnungen sind nach der Installation bzw. dem Update zunächst deaktiviert, bis sie gezielt aktiviert und ein Empfänger gewählt wurde. Die Testnachricht beeinflusst die Warnzustände nicht. Symcon übergibt die Nachrichten an die für die gewählte Visualisierung registrierten Geräte; die tatsächliche Zustellung hängt von der App und dem Push-Dienst ab.
 
 **Archiv-Verdichtung:** Wenn die Archivierung aktiviert ist, kann pro Sensor zusätzlich „Verdichten: Werte nach 6 Monaten löschen“ aktiviert werden. Die Option ist standardmäßig aus, um bei Modulupdates keine vorhandenen Archivdaten ungefragt zu löschen. Sie setzt im Archive Handler für alle fünf Messwerte eine Löschregel mit Monatsversatz 6 und Typ 7. Bereits vorhandene ältere Archivdaten sind ebenfalls betroffen; die Reaggregation startet bei einer Regeländerung. Andere Monatsversätze bleiben unverändert. Beim Abwählen der Option (oder der Archivierung) wird eine vom Modul gesetzte Regel zurückgenommen und gegebenenfalls die zuvor vorhandene Regel am selben Monatsversatz wiederhergestellt. Manuell vorhandene, identische Löschregeln werden nicht entfernt. Gelöschte Daten können hierdurch nicht zurückgeholt werden. Keine automatische Bewässerungssteuerung.
 
