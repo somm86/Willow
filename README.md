@@ -66,6 +66,8 @@ Ab Build 7 besitzt jedes Willow Gateway automatisch eine HTMLBox-Variable **Pfla
 - Fehlende oder ungültige aktuelle Felder erscheinen als Strich (nicht als 0). Bei fehlender Cloud-Verbindung oder veralteten Messungen werden zuletzt im Gateway-Cache verfügbare Werte als nicht aktuell dargestellt und keine Warnwerte gezählt.
 - Automatische Aktualisierung aus dem vorhandenen Gateway-Cache nach dem Cloud-Abruf und einmal pro Minute. Keine zusätzliche Willow-API-Abfrage; Änderungen der Sensor-Grenzwerte werden beim nächsten Abgleich sichtbar. Die Darstellung verwendet eine kompakte Tabelle mit Mobilansicht, soweit der jeweilige HTMLBox-Client das CSS unterstützt.
 
+Ab Build 8 wird die Übersicht nach Instanzerstellung, Modulreload oder Systemstart verzögert aufgebaut. Solange der Symcon-Kernel noch nicht bereit ist, erfolgt kein Zugriff auf andere Sensorinstanzen. Noch nicht verfügbare Sensorinstanzen werden übersprungen; ihre individuellen Schwellen werden beim nächsten Abgleich übernommen. Der erste Aufbau wird zehn Sekunden nach dem Übernehmen der Einstellungen versucht (bei längerem Systemstart entsprechend später). Ein zusätzlicher Lifecycle-Regressionstest liegt unter `php libs/tests/startup.php`.
+
 Zum Einrichten einfach Modul aktualisieren, unter dem Gateway die Variable **Pflanzenübersicht** öffnen oder in IPSView bzw. die Symcon-Visualisierung als HTMLBox einfügen. Bestehende einzelne Pflanzenvisualisierungen, Warnungen und Archivierung bleiben unverändert. Bei mehreren Willow-Konten wird je Gateway eine eigene Übersicht angelegt.
 
 ## Messwerte und Automationen
