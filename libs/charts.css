@@ -1,0 +1,22 @@
+.willow-history-root .wh-value {background:none;border:0;padding:2px 0;cursor:pointer;line-height:1.15;text-align:left;font-family:inherit;white-space:nowrap;touch-action:manipulation}
+.willow-history-root .wh-value:hover,.willow-history-root .wh-value:focus-visible {text-decoration:underline;outline-color:#80b99a}
+.willow-history-root .wh-mark {font-size:12px;opacity:.65;margin-left:4px;vertical-align:1px}
+.willow-history-root .wh-overlay[hidden],.willow-history-root .wh-empty[hidden],.willow-history-root .wh-svg[hidden] {display:none!important}
+.willow-history-root .wh-overlay {position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:8px;background:rgba(7,12,16,.82);font:13px system-ui,Arial,sans-serif;color:#e5e9ec}
+.willow-history-root .wh-dialog {width:100%;max-width:760px;max-height:100%;overflow:auto;box-sizing:border-box;min-width:0;border:1px solid #46535a;border-radius:12px;padding:12px;background:#1b2227;box-shadow:0 10px 40px #0008}
+.willow-history-root .wh-head {display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px}
+.willow-history-root .wh-title {font-size:18px;font-weight:700;overflow-wrap:anywhere}
+.willow-history-root .wh-sub,.willow-history-root .wh-foot {color:#b4c0c6;font-size:11px;margin-top:4px}
+.willow-history-root .wh-dialog button {background:#29343a;color:#ecf0f2;border:1px solid #46545b;border-radius:7px;min-height:34px;padding:6px 9px;cursor:pointer;font:inherit;touch-action:manipulation}
+.willow-history-root .wh-dialog button:disabled {opacity:.45;cursor:default}
+.willow-history-root .wh-close {font-size:20px!important;padding:0 10px!important}
+.willow-history-root .wh-period,.willow-history-root .wh-controls {display:flex;gap:6px;flex-wrap:wrap}
+.willow-history-root .wh-period button {flex:1;white-space:nowrap}
+.willow-history-root .wh-period button[aria-pressed=true] {background:#3e6650;border-color:#82b496;color:#fff;font-weight:650}
+.willow-history-root .wh-chart {position:relative;margin:10px 0;min-width:0;background:#141b20;border-radius:8px;padding:4px}
+.willow-history-root .wh-svg {display:block;width:100%;height:clamp(180px,42vh,315px);touch-action:none;user-select:none;cursor:crosshair}
+.willow-history-root .wh-empty {min-height:90px;padding:20px 10px;display:grid;place-items:center;text-align:center;color:#b4c0c6}
+.willow-history-root .wh-controls {justify-content:center}
+.willow-history-root .wh-readout {font-size:13px;min-height:20px;color:#e1e8ed;margin-top:6px;text-align:center;font-variant-numeric:tabular-nums}
+.willow-history-root .wh-foot {line-height:1.4;text-align:center;overflow-wrap:anywhere}
+@media(max-height:360px){.willow-history-root .wh-dialog {padding:8px}.willow-history-root .wh-overlay{align-items:flex-start}.willow-history-root .wh-svg{height:180px}}
