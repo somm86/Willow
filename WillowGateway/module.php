@@ -17,15 +17,16 @@ class WillowGateway extends IPSModule
         $this->RegisterVariableString('Info','Status','',50);
         $this->RegisterVariableString('PlantsOverview','Pflanzenübersicht','~HTMLBox',60);
         $this->RegisterTimer('Poll',0,'WILLOWG_Update($_IPS["TARGET"]);');
-        $this->RegisterTimer('Overview',0,'WILLOWG_RefreshOverview($_IPS["TARGET"]);');
+        $this->RegisterTimer('Overview',0,'WILLOWG_RunOverviewTimer($_IPS["TARGET"]);');
     }
     public function ApplyChanges() {
         parent::ApplyChanges();
         $this->SetTimerInterval('Poll', $this->ReadAttributeString('Token') === '' ? 0 : max(5,min(1440,$this->ReadPropertyInteger('Interval')))*60000);
         if ($this->ReadAttributeString('Token') === '') { $this->SetValue('CloudOK',false); $this->SetValue('Info','Anmeldung erforderlich'); $this->SetStatus(201); }
         else { $this->SetStatus(102); }
-        $this->SetTimerInterval('Overview',60000);
-        $this->RefreshOverview();
+        // ApplyChanges is also called while other module interfaces are being created.
+        // Never access other sensor instances synchronously here, even on a module reload.
+        $this->SetTimerInterval('Overview',10000);
     }
     private function locked(callable $fn) {
         $key = 'WillowGateway_'.$this->InstanceID;
@@ -115,15 +116,30 @@ class WillowGateway extends IPSModule
         $s['cloud'] = GetValue($this->GetIDForIdent('CloudOK')) && (time()-($s['fetched'] ?? 0) <= max(900, $this->ReadPropertyInteger('Interval')*120+120));
         return WillowSupport::json($s);
     }
+    public function RunOverviewTimer(): void {
+        // Keep retrying at the initial interval until all kernel components are initialized.
+        if (IPS_GetKernelRunlevel() !== KR_READY) return;
+        $this->SetTimerInterval('Overview',60000);
+        $this->RefreshOverview();
+    }
     // Render cache only: no extra network calls, even when threshold settings change.
     public function RefreshOverview(): string {
+        if (IPS_GetKernelRunlevel() !== KR_READY) return 'Pflanzenübersicht wird nach dem Systemstart aktualisiert.';
         try {
             $settings = [];
             $instances = IPS_GetInstanceListByModuleID(WillowSupport::SENSOR);
             sort($instances,SORT_NUMERIC);
             foreach ($instances as $instance) {
                 try {
-                    $cfg = WillowSupport::decode(IPS_GetConfiguration($instance));
+                    if (!IPS_InstanceExists($instance)) continue;
+                    $info = @IPS_GetInstance($instance);
+                    if (!is_array($info) || !isset($info['InstanceStatus'])
+                        || in_array($info['InstanceStatus'],[IS_CREATING,IS_DELETING,IS_NOTCREATED],true)) continue;
+                    // During a library reload an otherwise registered instance can still lack
+                    // its interface. Read defensively, and try again on the next timer tick.
+                    $raw = @IPS_GetConfiguration($instance);
+                    if (!is_string($raw) || $raw === '') continue;
+                    $cfg = WillowSupport::decode($raw);
                     if ((int)($cfg['GatewayID'] ?? 0) !== $this->InstanceID) continue;
                     $sensor = (string)($cfg['SensorID'] ?? '');
                     if ($sensor === '' || isset($settings[$sensor])) continue;
