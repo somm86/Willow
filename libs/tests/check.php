@@ -17,3 +17,31 @@ check(!str_contains(WillowSupport::dashboard($d,'Messung veraltet',30),'Gießen 
 check(str_contains(WillowSupport::dashboard($d,'Aktuelle Messung',30),'&lt;Monstera&gt;'),'HTML escaping');
 check(WillowSupport::normalize([])===[],'empty device list');
 try { WillowSupport::normalize(['error'=>'bad']); throw new LogicException('not rejected'); } catch (RuntimeException $e) { check(true,'invalid payload rejected'); }
+
+require_once __DIR__.'/../Overview.php';
+$overviewDevices = [
+    'normal'=>array_replace($d,['id'=>'normal','name'=>'ZZ normal','moisture'=>40.0,'battery_life'=>80.0]),
+    'low'=>array_replace($d,['id'=>'low','name'=>'<Trocken>','location'=>'A & B','battery_life'=>19.4]),
+    'stale'=>array_replace($d,['id'=>'stale','name'=>'AA alt','timestamp'=>$now-25000,'moisture'=>1.0,'battery_life'=>1.0]),
+    'partial'=>array_replace($d,['id'=>'partial','name'=>'Teilweise','moisture'=>null,'battery_life'=>null]),
+    'configured'=>array_replace($d,['id'=>'configured','name'=>'Schwelle','moisture'=>25.0,'battery_life'=>15.0]),
+    'invalid'=>array_replace($d,['id'=>'invalid','name'=>'Ungültig','moisture'=>-2.0,'battery_life'=>101.0])
+];
+$overviewSettings = ['configured'=>['water'=>20,'battery'=>10,'maxAge'=>6]];
+$overviewRows = WillowOverview::rows($overviewDevices,$overviewSettings,true,$now);
+$byID = array_column($overviewRows,null,'id');
+check(count($overviewRows)===6,'overview contains all paired plants, even without configured instances');
+check($overviewRows[0]['id']==='low','overview warning plants first');
+check($byID['low']['sample']['moisture']===0.0 && $byID['low']['water'] && $byID['low']['battery'],'overview distinguishes real zero and low values');
+check(!$byID['stale']['water'] && !$byID['stale']['battery'] && !$byID['stale']['timely'],'overview no stale warnings');
+check($byID['partial']['sample']['moisture']===null && !$byID['partial']['water'] && !$byID['partial']['battery'],'overview no warnings on missing readings');
+check(!$byID['configured']['water'] && !$byID['configured']['battery'] && $byID['configured']['waterThreshold']===20,'overview uses sensor-specific thresholds');
+check($byID['invalid']['sample']['moisture']===null && $byID['invalid']['sample']['battery_life']===null,'overview rejects invalid percentages');
+$offlineRows = WillowOverview::rows($overviewDevices,$overviewSettings,false,$now);
+check(!in_array(true,array_column($offlineRows,'water'),true) && !in_array(true,array_column($offlineRows,'battery'),true),'overview suppresses warnings while cloud offline');
+$equal = WillowOverview::rows(['equal'=>array_replace($d,['id'=>'equal','moisture'=>30.0,'battery_life'=>19.6])],[],true,$now)[0];
+check(!$equal['water'] && !$equal['battery'] && $equal['sample']['battery_life']===20.0,'overview battery rounding matches sensor and equality does not warn');
+$overviewHTML = WillowOverview::render(['devices'=>$overviewDevices,'cloud'=>true,'fetched'=>$now],$overviewSettings,$now,true);
+check(str_contains($overviewHTML,'&lt;Trocken&gt;') && str_contains($overviewHTML,'A &amp; B') && !str_contains($overviewHTML,'<Trocken>'),'overview escapes device metadata');
+check(str_contains($overviewHTML,'Gießen empfohlen') && str_contains($overviewHTML,'Batterie schwach') && str_contains($overviewHTML,'Grenze 20 %'),'overview labels and limits');
+check(str_contains(WillowOverview::render(['devices'=>[],'cloud'=>true],[],$now,true),'Keine Pflanzen in Willow gekoppelt'),'overview empty state');
