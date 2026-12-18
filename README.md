@@ -70,6 +70,19 @@ Ab Build 8 wird die Übersicht nach Instanzerstellung, Modulreload oder Systemst
 
 Zum Einrichten einfach Modul aktualisieren, unter dem Gateway die Variable **Pflanzenübersicht** öffnen oder in IPSView bzw. die Symcon-Visualisierung als HTMLBox einfügen. Bestehende einzelne Pflanzenvisualisierungen, Warnungen und Archivierung bleiben unverändert. Bei mehreren Willow-Konten wird je Gateway eine eigene Übersicht angelegt.
 
+## Interaktive Archivdiagramme (ab Build 9)
+
+In der Einzelvisualisierung und der zentralen Pflanzenübersicht auf einen der fünf Messwerte klicken bzw. tippen. Das Diagramm öffnet sich innerhalb der jeweiligen HTMLBox.
+
+* 24 Stunden (15-Minuten-Mittelwerte), 7 Tage (Stundenmittelwerte), 30 Tage und 6 Monate (Tagesmittelwerte).
+* Mit +/− bzw. Mausrad oder Zweifingergeste zoomen; mit Pfeil-Schaltflächen im Diagramm oder durch Ziehen verschieben. Ein Punkt zeigt bei Berührung/Überfahren Datum und Archivmittelwert. „Zeitraum“ setzt den Zoom zurück.
+* Die individuell eingestellten Bodenfeuchte- und Batterieschwellen werden als gestrichelte Linie angezeigt. Fehlende Messintervalle werden nicht durch Nullen ersetzt.
+* Die Archivierung kann pro Sensor aktiviert werden. Auch bereits manuell im Archive Handler aktiviertes Logging wird genutzt. Bei keinem Logging, fehlenden Daten oder ungültigem Archivtyp erscheint ein Hinweis. Bereits durch die Verdichtung gelöschte Werte sind nicht wiederherstellbar.
+* Keine externen Chart-Bibliotheken, keine zusätzlichen Willow-Cloud-Abfragen, keine WebHooks. Archivdaten werden nach dem Modulstart verzögert (10–29 Sekunden, erst im ready-Zustand) und anschließend alle 15 Minuten in einer versteckten Sensorvariable zwischengespeichert. Die HTMLBoxen übernehmen den Cache beim nächsten minütlichen Abgleich. Nur konfigurierte Symcon-Sensoren können eine Archivhistorie haben.
+* In IPSView bei beiden HTMLBoxen **HTML Renderer → Browser des Clients** auswählen. Die Diagramme verwenden JavaScript im HTML-Inhalt. Die Ansicht versucht, beim Aktualisieren der HTMLBox den zuletzt geöffneten Graphen und Zoom über den Sitzungsspeicher wiederherzustellen (sofern vom jeweiligen Client unterstützt). Die tatsächliche Ausführung im IPSView-Client muss geprüft werden.
+
+Regressionstests: `php libs/tests/history.php` (Archiv-Mock), `php libs/tests/check.php`, `php libs/tests/startup.php` und `node libs/tests/charts.js` (JavaScript mit simuliertem DOM).
+
 ## Messwerte und Automationen
 
 | Ident | Name | Einheit |
