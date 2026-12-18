@@ -36,7 +36,10 @@ class WillowSensor extends IPSModule
         $this->RegisterVariableString('Info','Messstatus','',130);
         $this->RegisterVariableBoolean('BatteryLow','Batterie schwach','~Switch',125);
         $this->RegisterVariableString('Dashboard','Pflanzenvisualisierung','~HTMLBox',140);
+        $this->RegisterVariableString('HistoryData','Diagrammdaten (intern)','',150);
+        IPS_SetHidden($this->GetIDForIdent('HistoryData'),true);
         $this->RegisterTimer('Sync',0,'WILLOWS_Sync($_IPS["TARGET"]);');
+        $this->RegisterTimer('History',0,'WILLOWS_RunHistoryTimer($_IPS["TARGET"]);');
     }
     private function EnsureProfiles(): void {
         foreach ([['Willow.Temperature',2,' °C',1],['Willow.Percent',2,' %',1],['Willow.Lux',2,' lx',0],['Willow.Battery',1,' %',0]] as [$name,$type,$suffix,$digits]) {
@@ -51,11 +54,14 @@ class WillowSensor extends IPSModule
         $identity = $this->ReadPropertyInteger('GatewayID').':'.$this->ReadPropertyString('SensorID');
         $old = $this->ReadAttributeString('Identity');
         if ($old !== '' && $identity !== $old) {
+            $this->SetTimerInterval('History',0); $this->put('HistoryData','');
             $this->SetTimerInterval('Sync',0); $this->SetValue('Online',false); $this->SetValue('NeedsWater',false); $this->SetValue('BatteryLow',false); $this->SetValue('Info','Sensorzuordnung geändert. Neue Instanz anlegen, um Archivdaten nicht zu vermischen.'); $this->SetValue('Dashboard',WillowSupport::dashboard(WillowSupport::decode($this->ReadAttributeString('LastData') ?: '{}'),'Sensorzuordnung geändert',$this->ReadPropertyInteger('WaterThreshold'))); $this->SetStatus(203); return;
         }
         if ($this->ReadPropertyInteger('GatewayID') > 0 && $this->ReadPropertyString('SensorID') !== '') $this->WriteAttributeString('Identity',$identity);
         $this->ConfigureArchive();
         $this->SetTimerInterval('Sync',60000);
+        // Archive reads must never run synchronously in ApplyChanges during a module reload.
+        $this->SetTimerInterval('History',10000 + ($this->InstanceID % 20)*1000);
         $this->Sync();
     }
     private function ConfigureArchive(): void {
@@ -116,6 +122,31 @@ class WillowSensor extends IPSModule
             }
         }
     }
+    public function RunHistoryTimer(): void {
+        if (IPS_GetKernelRunlevel() !== KR_READY) return;
+        $identity = $this->ReadPropertyInteger('GatewayID').':'.$this->ReadPropertyString('SensorID');
+        if ($this->ReadAttributeString('Identity') !== $identity || $this->ReadPropertyInteger('GatewayID') <= 0 || $this->ReadPropertyString('SensorID') === '') {
+            $this->SetTimerInterval('History',0);
+            return;
+        }
+        // Cache locally once per quarter hour, never request cloud history or rights-changing operations.
+        $this->SetTimerInterval('History',900000);
+        try {
+            $ids=[];
+            foreach (self::MAP as $key=>$ident) $ids[$key]=$this->GetIDForIdent($ident);
+            $cache=WillowHistory::collect($ids,$identity,time());
+            $this->put('HistoryData',WillowSupport::json($cache));
+            foreach ($cache['metrics'] as $entry) {
+                if (in_array($entry['status'],['Archiv nicht verfügbar','Archivabruf unvollständig','Archivdaten vorübergehend nicht verfügbar'],true)) {
+                    $this->SetTimerInterval('History',60000);
+                    break;
+                }
+            }
+        } catch (Throwable $e) {
+            $this->SendDebug('Archivdiagramme','Archivdaten konnten nicht aktualisiert werden: '.$e->getMessage(),0);
+            $this->SetTimerInterval('History',60000);
+        }
+    }
     private function put(string $ident, $value): void {
         if (GetValue($this->GetIDForIdent($ident)) !== $value) $this->SetValue($ident,$value);
     }
@@ -157,7 +188,11 @@ class WillowSensor extends IPSModule
         $threshold = max(0,min(100,$this->ReadPropertyInteger('WaterThreshold')));
         $this->put('Online',$fresh); $this->put('NeedsWater',$fresh && isset($d['moisture']) && $d['moisture'] < $threshold);
         $this->put('Info',$status);
-        $this->put('Dashboard',WillowSupport::dashboard($d,$status,$threshold));
+        $history = WillowHistory::cache((string)GetValue($this->GetIDForIdent('HistoryData')),$id.':'.$sensor);
+        $chartPlant = $d;
+        $chartPlant['id'] = $sensor;
+        if (empty($chartPlant['name'])) $chartPlant['name'] = IPS_GetName($this->InstanceID);
+        $this->put('Dashboard',WillowSupport::dashboard($chartPlant,$status,$threshold,$history,$this->Threshold('BatteryThreshold'),'sensor_'.$this->InstanceID));
         $data = WillowSupport::json($d); if ($data !== $this->ReadAttributeString('LastData')) $this->WriteAttributeString('LastData',$data);
         if ($this->ReadPropertyBoolean('AutoName') && !empty($d['name']) && IPS_GetName($this->InstanceID) !== $d['name']) IPS_SetName($this->InstanceID,$d['name']);
         $battery = $this->AlertValue($alertSample,'battery_life');
